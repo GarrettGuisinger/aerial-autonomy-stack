@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sdf version="1.9">
+  <world name="city_arena">
+
+    <!-- Gazebo/PX4 pyhsics, it is overridden when using Ardupilot -->
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <plugin name="gz::sim::systems::Physics" filename="gz-sim-physics-system">
+      <engine>
+        <filename>libgz-physics-dartsim-plugin</filename>
+        <!-- libgz-physics-dartsim-plugin is the default -->
+        <!-- The other installed plugins do not allow flight -->
+        <!-- libgz-physics-bullet-plugin libgz-physics-bullet-featherstone-plugin libgz-physics-tpe-plugin -->
+      </engine>
+    </plugin>
+    <plugin name="gz::sim::systems::UserCommands" filename="gz-sim-user-commands-system"/>
+    <plugin name="gz::sim::systems::SceneBroadcaster" filename="gz-sim-scene-broadcaster-system"/>
+    <plugin name="gz::sim::systems::Contact" filename="gz-sim-contact-system"/>
+    <plugin name="gz::sim::systems::Imu" filename="gz-sim-imu-system"/>
+    <plugin name="gz::sim::systems::AirPressure" filename="gz-sim-air-pressure-system"/>
+    <plugin name="gz::sim::systems::ApplyLinkWrench" filename="gz-sim-apply-link-wrench-system"/>
+    <plugin name="gz::sim::systems::NavSat" filename="gz-sim-navsat-system"/>
+    <plugin name="gz::sim::systems::Sensors" filename="gz-sim-sensors-system">
+      <!-- options: ogre (better performance), ogre2 (better quality) -->
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-wind-effects-system" name="gz::sim::systems::WindEffects">
+      <force_approximation_scaling_factor>0.15</force_approximation_scaling_factor> <!-- Tuned: hovering x500 leans ~4 deg in 5 m/s wind -->
+      <horizontal>
+        <magnitude> <!-- Randomized strength -->
+          <time_for_rise>5</time_for_rise> <!-- 5s to reach full strength -->
+          <sin>
+            <amplitude_percent>0.1</amplitude_percent> <!-- 10% gusts -->
+            <period>30</period>
+          </sin>
+          <noise type="gaussian">
+           <mean>0</mean>
+           <stddev>0.0002</stddev>
+          </noise>
+        </magnitude>
+        <direction> <!-- Randomized direction -->
+          <time_for_rise>10</time_for_rise> <!-- 10s to adjust to new bearing -->
+          <sin>
+            <amplitude>5</amplitude> <!-- 5deg oscillations in bearing -->
+            <period>20</period>
+          </sin>
+          <noise type="gaussian">
+           <mean>0</mean>
+           <stddev>0.03</stddev>
+          </noise>
+        </direction>
+      </horizontal>
+      <vertical> <!-- Updrafts and downdrafts -->
+        <noise type="gaussian">
+         <mean>0</mean>
+         <stddev>0.03</stddev>
+        </noise>
+      </vertical>
+    </plugin>
+
+    <gui fullscreen="false">
+      <!-- 3D scene -->
+      <plugin filename="MinimalScene" name="3D View">
+        <gz-gui>
+          <title>3D View</title>
+          <property type="bool" key="showTitleBar">false</property>
+          <property type="string" key="state">docked</property>
+        </gz-gui>
+        <engine>ogre2</engine>
+        <scene>scene</scene>
+        <ambient_light>0.4 0.4 0.4</ambient_light>
+        <background_color>0.8 0.8 0.8</background_color>
+        <camera_pose>-14 0 28 0 0.95 0</camera_pose>
+        <camera_clip>
+          <near>0.25</near>
+          <far>25000</far>
+        </camera_clip>
+      </plugin>
+      <!-- Plugins that add functionality to the scene -->
+      <plugin filename="EntityContextMenuPlugin" name="Entity context menu">
+        <gz-gui>
+          <property key="state" type="string">floating</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin filename="GzSceneManager" name="Scene Manager">
+        <gz-gui>
+          <property key="resizable" type="bool">false</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin filename="InteractiveViewControl" name="Interactive view control">
+        <gz-gui>
+          <property key="resizable" type="bool">false</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin filename="CameraTracking" name="Camera Tracking">
+        <gz-gui>
+          <property key="resizable" type="bool">false</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin filename="MarkerManager" name="Marker manager">
+        <gz-gui>
+          <property key="resizable" type="bool">false</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin filename="SelectEntities" name="Select Entities">
+        <gz-gui>
+          <anchors target="Select entities">
+            <line own="right" target="right"/>
+            <line own="top" target="top"/>
+          </anchors>
+          <property key="resizable" type="bool">false</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin filename="VisualizationCapabilities" name="Visualization Capabilities">
+        <gz-gui>
+          <property key="resizable" type="bool">false</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin filename="Spawn" name="Spawn Entities">
+        <gz-gui>
+          <anchors target="Select entities">
+            <line own="right" target="right"/>
+            <line own="top" target="top"/>
+          </anchors>
+          <property key="resizable" type="bool">false</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin name="World control" filename="WorldControl">
+        <gz-gui>
+          <title>World control</title>
+          <property type="bool" key="showTitleBar">0</property>
+          <property type="bool" key="resizable">0</property>
+          <property type="double" key="height">72</property>
+          <property type="double" key="width">121</property>
+          <property type="double" key="z">1</property>
+          <property type="string" key="state">floating</property>
+          <anchors target="3D View">
+            <line own="left" target="left"/>
+            <line own="bottom" target="bottom"/>
+          </anchors>
+        </gz-gui>
+        <play_pause>1</play_pause>
+        <step>1</step>
+        <start_paused>1</start_paused>
+      </plugin>
+      <plugin name="World stats" filename="WorldStats">
+        <gz-gui>
+          <title>World stats</title>
+          <property type="bool" key="showTitleBar">0</property>
+          <property type="bool" key="resizable">0</property>
+          <property type="double" key="height">110</property>
+          <property type="double" key="width">290</property>
+          <property type="double" key="z">1</property>
+          <property type="string" key="state">floating</property>
+          <anchors target="3D View">
+            <line own="right" target="right"/>
+            <line own="bottom" target="bottom"/>
+          </anchors>
+        </gz-gui>
+        <sim_time>1</sim_time>
+        <real_time>1</real_time>
+        <real_time_factor>1</real_time_factor>
+        <iterations>1</iterations>
+      </plugin>
+      <plugin name="Entity tree" filename="EntityTree">
+        <gz-gui>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">true</property>
+          <property key="width" type="double">150</property>
+          <property key="height" type="double">4096</property>
+        </gz-gui>
+      </plugin>
+    </gui>
+
+    <gravity>0 0 -9.8</gravity>
+    <!-- <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field> -->
+    <atmosphere type="adiabatic"/>
+    <scene>
+      <grid>false</grid>
+      <ambient>0.4 0.4 0.4 1</ambient>
+      <background>0.7 0.7 0.7 1</background>
+      <shadows>true</shadows>
+      <!-- <sky></sky> -->
+    </scene>
+
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>45.547731543301055</latitude_deg>
+      <longitude_deg>8.938851933598375</longitude_deg>
+      <elevation>179</elevation>
+    </spherical_coordinates>
+
+    <wind>
+      <linear_velocity>0.0 0.0 0.0</linear_velocity> <!-- positive X blows from West, positive Y blows from South  -->
+    </wind>
+    <light name="sun" type="directional">
+      <pose>0 0 500 0 0 0</pose><cast_shadows>true</cast_shadows><intensity>1</intensity>
+      <direction>0.3 0.4 -0.85</direction><diffuse>0.9 0.9 0.9 1</diffuse><specular>0.25 0.25 0.25 1</specular>
+    </light>
+    <model name="ground_plane"><static>true</static><link name="link">
+      <collision name="collision"><pose>0 0 -5 0 0 0</pose><geometry><box><size>100000 100000 10</size></box></geometry></collision>
+      <visual name="visual"><geometry><plane><normal>0 0 1</normal><size>400 400</size></plane></geometry>
+      <material><ambient>0.60 0.60 0.58 1</ambient><diffuse>0.60 0.60 0.58 1</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual>
+    </link></model>
+    <model name="roads">
+      <static>true</static>
+      <link name="road0"><pose>29.000 0.000 0.010 0 0 0</pose><visual name="v"><geometry><box><size>60.000 6.000 0.020</size></box></geometry><material><ambient>0.16 0.16 0.17 1.0</ambient><diffuse>0.16 0.16 0.17 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line1"><pose>0.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line2"><pose>4.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line3"><pose>8.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line4"><pose>12.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line5"><pose>16.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line6"><pose>20.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line7"><pose>24.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line8"><pose>28.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line9"><pose>32.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line10"><pose>36.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line11"><pose>40.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line12"><pose>44.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line13"><pose>48.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line14"><pose>52.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line15"><pose>56.500 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.000 0.150 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="road16"><pose>37.500 0.000 0.010 0 0 0</pose><visual name="v"><geometry><box><size>5.000 60.000 0.020</size></box></geometry><material><ambient>0.16 0.16 0.17 1.0</ambient><diffuse>0.16 0.16 0.17 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line17"><pose>37.500 -28.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line18"><pose>37.500 -24.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line19"><pose>37.500 -20.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line20"><pose>37.500 -16.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line21"><pose>37.500 -12.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line22"><pose>37.500 -8.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line23"><pose>37.500 -4.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line24"><pose>37.500 -0.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line25"><pose>37.500 3.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line26"><pose>37.500 7.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line27"><pose>37.500 11.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line28"><pose>37.500 15.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line29"><pose>37.500 19.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line30"><pose>37.500 23.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="line31"><pose>37.500 27.500 0.025 0 0 0</pose><visual name="v"><geometry><box><size>0.150 2.000 0.010</size></box></geometry><material><ambient>0.90 0.90 0.85 1.0</ambient><diffuse>0.90 0.90 0.85 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="road32"><pose>5.500 4.500 0.010 0 0 0</pose><visual name="v"><geometry><box><size>3.000 3.000 0.020</size></box></geometry><material><ambient>0.16 0.16 0.17 1.0</ambient><diffuse>0.16 0.16 0.17 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="road33"><pose>17.500 4.500 0.010 0 0 0</pose><visual name="v"><geometry><box><size>3.000 3.000 0.020</size></box></geometry><material><ambient>0.16 0.16 0.17 1.0</ambient><diffuse>0.16 0.16 0.17 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="road34"><pose>45.500 4.500 0.010 0 0 0</pose><visual name="v"><geometry><box><size>3.000 3.000 0.020</size></box></geometry><material><ambient>0.16 0.16 0.17 1.0</ambient><diffuse>0.16 0.16 0.17 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="road35"><pose>5.500 -4.500 0.010 0 0 0</pose><visual name="v"><geometry><box><size>3.000 3.000 0.020</size></box></geometry><material><ambient>0.16 0.16 0.17 1.0</ambient><diffuse>0.16 0.16 0.17 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="road36"><pose>19.500 -4.500 0.010 0 0 0</pose><visual name="v"><geometry><box><size>3.000 3.000 0.020</size></box></geometry><material><ambient>0.16 0.16 0.17 1.0</ambient><diffuse>0.16 0.16 0.17 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="road37"><pose>45.500 -4.500 0.010 0 0 0</pose><visual name="v"><geometry><box><size>3.000 3.000 0.020</size></box></geometry><material><ambient>0.16 0.16 0.17 1.0</ambient><diffuse>0.16 0.16 0.17 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="pad"><pose>0.000 0.000 0.025 0 0 0</pose><visual name="v"><geometry><box><size>2.400 2.400 0.010</size></box></geometry><material><ambient>0.95 0.95 0.95 1.0</ambient><diffuse>0.95 0.95 0.95 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+    </model>
+    <model name="grass">
+      <static>true</static>
+      <link name="grass0"><pose>29.000 -25.500 0.015 0 0 0</pose><visual name="v"><geometry><box><size>60.000 9.000 0.030</size></box></geometry><material><ambient>0.30 0.55 0.22 1.0</ambient><diffuse>0.30 0.55 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="grass1"><pose>29.000 25.500 0.015 0 0 0</pose><visual name="v"><geometry><box><size>60.000 9.000 0.030</size></box></geometry><material><ambient>0.30 0.55 0.22 1.0</ambient><diffuse>0.30 0.55 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="grass2"><pose>29.000 12.000 0.015 0 0 0</pose><visual name="v"><geometry><box><size>60.000 18.000 0.030</size></box></geometry><material><ambient>0.30 0.55 0.22 1.0</ambient><diffuse>0.30 0.55 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="grass3"><pose>29.000 -12.000 0.015 0 0 0</pose><visual name="v"><geometry><box><size>60.000 18.000 0.030</size></box></geometry><material><ambient>0.30 0.55 0.22 1.0</ambient><diffuse>0.30 0.55 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="grass4"><pose>7.000 12.000 0.015 0 0 0</pose><visual name="v"><geometry><box><size>12.000 18.000 0.030</size></box></geometry><material><ambient>0.30 0.55 0.22 1.0</ambient><diffuse>0.30 0.55 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="grass5"><pose>20.000 12.000 0.015 0 0 0</pose><visual name="v"><geometry><box><size>14.000 18.000 0.030</size></box></geometry><material><ambient>0.30 0.55 0.22 1.0</ambient><diffuse>0.30 0.55 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="grass6"><pose>47.500 12.000 0.015 0 0 0</pose><visual name="v"><geometry><box><size>13.000 18.000 0.030</size></box></geometry><material><ambient>0.30 0.55 0.22 1.0</ambient><diffuse>0.30 0.55 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="grass7"><pose>8.000 -12.000 0.015 0 0 0</pose><visual name="v"><geometry><box><size>14.000 18.000 0.030</size></box></geometry><material><ambient>0.30 0.55 0.22 1.0</ambient><diffuse>0.30 0.55 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="grass8"><pose>21.500 -12.000 0.015 0 0 0</pose><visual name="v"><geometry><box><size>13.000 18.000 0.030</size></box></geometry><material><ambient>0.30 0.55 0.22 1.0</ambient><diffuse>0.30 0.55 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="grass9"><pose>47.500 -12.000 0.015 0 0 0</pose><visual name="v"><geometry><box><size>13.000 18.000 0.030</size></box></geometry><material><ambient>0.30 0.55 0.22 1.0</ambient><diffuse>0.30 0.55 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+    </model>
+    <model name="buildings">
+      <static>true</static>
+      <link name="building0"><pose>7.000 9.000 3.551 0 0 0</pose><collision name="c"><geometry><box><size>8.000 6.000 7.103</size></box></geometry></collision><visual name="v"><geometry><box><size>8.000 6.000 7.103</size></box></geometry><material><ambient>0.62 0.33 0.27 1.0</ambient><diffuse>0.62 0.33 0.27 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="building1"><pose>20.000 9.500 2.844 0 0 0</pose><collision name="c"><geometry><box><size>10.000 7.000 5.688</size></box></geometry></collision><visual name="v"><geometry><box><size>10.000 7.000 5.688</size></box></geometry><material><ambient>0.62 0.33 0.27 1.0</ambient><diffuse>0.62 0.33 0.27 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="building2"><pose>47.500 9.500 2.910 0 0 0</pose><collision name="c"><geometry><box><size>9.000 7.000 5.819</size></box></geometry></collision><visual name="v"><geometry><box><size>9.000 7.000 5.819</size></box></geometry><material><ambient>0.60 0.62 0.66 1.0</ambient><diffuse>0.60 0.62 0.66 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="building3"><pose>8.000 -10.000 2.864 0 0 0</pose><collision name="c"><geometry><box><size>10.000 8.000 5.727</size></box></geometry></collision><visual name="v"><geometry><box><size>10.000 8.000 5.727</size></box></geometry><material><ambient>0.60 0.62 0.66 1.0</ambient><diffuse>0.60 0.62 0.66 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="building4"><pose>21.500 -10.000 3.181 0 0 0</pose><collision name="c"><geometry><box><size>9.000 8.000 6.361</size></box></geometry></collision><visual name="v"><geometry><box><size>9.000 8.000 6.361</size></box></geometry><material><ambient>0.60 0.62 0.66 1.0</ambient><diffuse>0.60 0.62 0.66 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="building5"><pose>47.500 -9.500 3.488 0 0 0</pose><collision name="c"><geometry><box><size>9.000 7.000 6.976</size></box></geometry></collision><visual name="v"><geometry><box><size>9.000 7.000 6.976</size></box></geometry><material><ambient>0.45 0.52 0.60 1.0</ambient><diffuse>0.45 0.52 0.60 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+    </model>
+    <model name="fences">
+      <static>true</static>
+      <link name="fence0_0"><pose>7.000 12.075 0.750 0 0 0</pose><collision name="c"><geometry><box><size>10.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>10.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence0_1"><pose>7.000 20.925 0.750 0 0 0</pose><collision name="c"><geometry><box><size>10.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>10.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence0_2"><pose>2.075 16.500 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 9.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 9.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence0_3"><pose>11.925 16.500 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 9.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 9.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence1_0"><pose>20.000 13.075 0.750 0 0 0</pose><collision name="c"><geometry><box><size>12.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>12.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence1_1"><pose>20.000 20.925 0.750 0 0 0</pose><collision name="c"><geometry><box><size>12.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>12.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence1_2"><pose>14.075 17.000 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 8.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 8.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence1_3"><pose>25.925 17.000 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 8.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 8.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence2_0"><pose>47.500 13.075 0.750 0 0 0</pose><collision name="c"><geometry><box><size>11.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>11.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence2_1"><pose>47.500 20.925 0.750 0 0 0</pose><collision name="c"><geometry><box><size>11.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>11.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence2_2"><pose>42.075 17.000 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 8.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 8.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence2_3"><pose>52.925 17.000 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 8.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 8.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence3_0"><pose>8.000 -20.925 0.750 0 0 0</pose><collision name="c"><geometry><box><size>12.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>12.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence3_1"><pose>8.000 -14.075 0.750 0 0 0</pose><collision name="c"><geometry><box><size>12.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>12.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence3_2"><pose>2.075 -17.500 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 7.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 7.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence3_3"><pose>13.925 -17.500 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 7.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 7.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence4_0"><pose>21.500 -20.925 0.750 0 0 0</pose><collision name="c"><geometry><box><size>11.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>11.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence4_1"><pose>21.500 -14.075 0.750 0 0 0</pose><collision name="c"><geometry><box><size>11.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>11.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence4_2"><pose>16.075 -17.500 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 7.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 7.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence4_3"><pose>26.925 -17.500 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 7.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 7.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence5_0"><pose>47.500 -20.925 0.750 0 0 0</pose><collision name="c"><geometry><box><size>11.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>11.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence5_1"><pose>47.500 -13.075 0.750 0 0 0</pose><collision name="c"><geometry><box><size>11.000 0.150 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>11.000 0.150 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence5_2"><pose>42.075 -17.000 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 8.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 8.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="fence5_3"><pose>52.925 -17.000 0.750 0 0 0</pose><collision name="c"><geometry><box><size>0.150 8.000 1.500</size></box></geometry></collision><visual name="v"><geometry><box><size>0.150 8.000 1.500</size></box></geometry><material><ambient>0.55 0.40 0.22 1.0</ambient><diffuse>0.55 0.40 0.22 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+    </model>
+    <model name="boundary">
+      <static>true</static>
+      <link name="wall_west"><pose>-1.150 0.000 3.000 0 0 0</pose><collision name="c"><geometry><box><size>0.300 60.600 6.000</size></box></geometry></collision><visual name="v"><geometry><box><size>0.300 60.600 6.000</size></box></geometry><material><ambient>0.75 0.75 0.78 1.0</ambient><diffuse>0.75 0.75 0.78 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="wall_east"><pose>59.150 0.000 3.000 0 0 0</pose><collision name="c"><geometry><box><size>0.300 60.600 6.000</size></box></geometry></collision><visual name="v"><geometry><box><size>0.300 60.600 6.000</size></box></geometry><material><ambient>0.75 0.75 0.78 1.0</ambient><diffuse>0.75 0.75 0.78 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="wall_south"><pose>29.000 -30.150 3.000 0 0 0</pose><collision name="c"><geometry><box><size>60.600 0.300 6.000</size></box></geometry></collision><visual name="v"><geometry><box><size>60.600 0.300 6.000</size></box></geometry><material><ambient>0.75 0.75 0.78 1.0</ambient><diffuse>0.75 0.75 0.78 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+      <link name="wall_north"><pose>29.000 30.150 3.000 0 0 0</pose><collision name="c"><geometry><box><size>60.600 0.300 6.000</size></box></geometry></collision><visual name="v"><geometry><box><size>60.600 0.300 6.000</size></box></geometry><material><ambient>0.75 0.75 0.78 1.0</ambient><diffuse>0.75 0.75 0.78 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+    </model>
+    <include><uri>model://person_standing</uri><name>person_0</name><pose degrees="true">46.500 -16.500 0 0 0 -112</pose><static>true</static></include>
+    <include><uri>model://person_standing</uri><name>person_1</name><pose degrees="true">20.500 -17.500 0 0 0 -88</pose><static>true</static></include>
+    <include><uri>model://person_standing</uri><name>person_2</name><pose degrees="true">18.500 18.500 0 0 0 -2</pose><static>true</static></include>
+    <include><uri>model://person_standing</uri><name>person_3</name><pose degrees="true">31.500 -13.500 0 0 0 58</pose><static>true</static></include>
+    <include><uri>model://person_standing</uri><name>person_4</name><pose degrees="true">56.500 11.500 0 0 0 91</pose><static>true</static></include>
+    <include><uri>model://person_standing</uri><name>person_5</name><pose degrees="true">30.500 12.500 0 0 0 80</pose><static>true</static></include>
+    <include><uri>model://person_standing</uri><name>person_6</name><pose degrees="true">44.500 15.500 0 0 0 -57</pose><static>true</static></include>
+    <include><uri>model://person_standing</uri><name>person_7</name><pose degrees="true">42.500 22.500 0 0 0 35</pose><static>true</static></include>
+    <include><uri>model://person_standing</uri><name>person_8</name><pose degrees="true">31.500 25.500 0 0 0 169</pose><static>true</static></include>
+  </world>
+</sdf>

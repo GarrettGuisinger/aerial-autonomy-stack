@@ -22,7 +22,7 @@ class AASEnv(gym.Env):
             camera: bool=True,
             lidar: bool=True,
             odom: str="none",
-            world: str="impalpable_greyness",
+            world: str="city_arena",
             num_quads: int=1,
             render_mode=None,
             gpu: bool=True
