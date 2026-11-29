@@ -147,6 +147,10 @@ windows:
     if odom != 'none'
       add_bridge.call("/model/#{model_name}/odometry", 'nav_msgs/msg/Odometry[gz.msgs.Odometry', '/odom_ground_truth')
     end
+    %w[lidar_left lidar_right].each do |n|
+      add_bridge.call("/world/#{world}/model/#{model_name}/link/#{n}_link/sensor/#{n}/scan", 'sensor_msgs/msg/LaserScan[gz.msgs.LaserScan', "/#{n}")
+    end
+    add_bridge.call("/world/#{world}/model/#{model_name}/link/down_cam_link/sensor/down_cam/image", 'sensor_msgs/msg/Image[gz.msgs.Image', '/down_cam')
     lidar_gz_topic = "/world/#{world}/model/#{model_name}/model/simple_lidar/link/lidar/base_link/sensor/lidar3d/scan/points"
   %>
   <% if autopilot == 'px4' %>

@@ -26,7 +26,7 @@ class GymnasiumSetup(Node):
         self.wait_for_server(self.takeoff_client, 'Takeoff')
         
         goal_msg = Takeoff.Goal()
-        goal_msg.takeoff_altitude = 40.0
+        goal_msg.takeoff_altitude = 3.0
         goal_msg.vtol_transition_heading = 330.0
         goal_msg.vtol_loiter_north = 100.0
         goal_msg.vtol_loiter_east = 100.0
