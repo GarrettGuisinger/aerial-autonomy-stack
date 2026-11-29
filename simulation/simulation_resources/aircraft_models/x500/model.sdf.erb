@@ -732,7 +732,6 @@
           <range><min>0.1</min><max>3.5</max><resolution>0.01</resolution></range>
         </lidar>
         <always_on>1</always_on><update_rate>10</update_rate><visualize>true</visualize>
-        <topic>lidar_left</topic>
       </sensor>
     </link>
     <joint name="lidar_left_joint" type="fixed"><parent>base_link</parent><child>lidar_left_link</child></joint>
@@ -758,7 +757,6 @@
           <range><min>0.1</min><max>3.5</max><resolution>0.01</resolution></range>
         </lidar>
         <always_on>1</always_on><update_rate>10</update_rate><visualize>true</visualize>
-        <topic>lidar_right</topic>
       </sensor>
     </link>
     <joint name="lidar_right_joint" type="fixed"><parent>base_link</parent><child>lidar_right_link</child></joint>
@@ -777,7 +775,6 @@
           <clip><near>0.1</near><far>6</far></clip>
         </camera>
         <always_on>1</always_on><update_rate>8</update_rate>
-        <topic>down_cam</topic>
       </sensor>
     </link>
     <joint name="down_cam_joint" type="fixed"><parent>base_link</parent><child>down_cam_link</child></joint>

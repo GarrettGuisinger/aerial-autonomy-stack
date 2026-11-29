@@ -53,8 +53,8 @@ class GymnasiumSetup(Node):
         self.wait_for_server(self.offboard_client, 'Offboard')
 
         goal_msg = Offboard.Goal()
-        goal_msg.controller_name = "ctbr-test" # See px4_offboard.cpp
-        goal_msg.max_duration_sec = 1200.0 # 20' of offboard mode
+        goal_msg.controller_name = "gym-cmd" # See px4_offboard.cpp
+        goal_msg.max_duration_sec = 7200.0 # 2h of offboard mode
 
         self.get_logger().info('Sending Offboard Goal...')
         send_goal_future = self.offboard_client.send_goal_async(goal_msg)
@@ -90,12 +90,12 @@ def main(args=None):
         if not takeoff_success:
             spin_wait(node, 2.0) # Simulation time
 
-    # # Offboard
-    # offboard_success = False
-    # while not offboard_success:
-    #     offboard_success = node.send_offboard()
-    #     if not offboard_success:
-    #         spin_wait(node, 1.0) # Simulation time
+    # Offboard (gym-cmd: the Gymnasium environment commands speed and heading through /gym_cmd)
+    offboard_success = False
+    while not offboard_success:
+        offboard_success = node.send_offboard()
+        if not offboard_success:
+            spin_wait(node, 1.0) # Simulation time
 
     node.destroy_node()
     rclpy.shutdown()

@@ -112,6 +112,9 @@ PX4Offboard::PX4Offboard() : Node("px4_offboard"),
     yolo_detections_sub_ = this->create_subscription<vision_msgs::msg::Detection2DArray>(
         "/detections", qos_profile_sub, // 15Hz
         std::bind(&PX4Offboard::yolo_detections_callback, this, std::placeholders::_1), subscriber_options);
+    gym_cmd_sub_ = this->create_subscription<std_msgs::msg::Float64MultiArray>(
+        "/gym_cmd", qos_profile_sub, // [speed m/s, yaw ENU rad] from the Gymnasium ZMQ bridge, through Zenoh
+        std::bind(&PX4Offboard::gym_cmd_callback, this, std::placeholders::_1), subscriber_options);
     kiss_odometry_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
         "/kiss/odometry", qos_profile_sub, // 10Hz
         std::bind(&PX4Offboard::kiss_odometry_callback, this, std::placeholders::_1), subscriber_options);
@@ -121,6 +124,7 @@ PX4Offboard::PX4Offboard() : Node("px4_offboard"),
     controller_map_["att-test"] = std::bind(&PX4Offboard::att_ref_test, this, std::placeholders::_1);
     controller_map_["ctbr-test"] = std::bind(&PX4Offboard::ctbr_ref_test, this, std::placeholders::_1);
     controller_map_["traj-test"] = std::bind(&PX4Offboard::traj_ref_test, this, std::placeholders::_1);
+    controller_map_["gym-cmd"] = std::bind(&PX4Offboard::traj_ref_gym_cmd, this, std::placeholders::_1); // Gymnasium: speed + heading commands
     // Custom controllers
     controller_map_["traj-prv"] = std::bind(&PX4Offboard::traj_ref_predictive_rendezvous, this, std::placeholders::_1);
     // Vision-based guidance
@@ -327,6 +331,16 @@ void PX4Offboard::yolo_detections_callback(const vision_msgs::msg::Detection2DAr
             }
         }
     }
+}
+
+void PX4Offboard::gym_cmd_callback(const std_msgs::msg::Float64MultiArray::SharedPtr msg)
+{
+    if (msg->data.size() < 2) { return; }
+    std::unique_lock<std::shared_mutex> lock(node_data_mutex_); // Use unique_lock for data writes
+    gym_speed_ms_ = std::clamp(msg->data[0], 0.0, 2.0); // Hard cap, the 2D env flies at 1 m/s
+    gym_yaw_target_ned_ = (M_PI / 2.0) - msg->data[1]; // The gym sends ENU yaw (0 = East, counter-clockwise), PX4 wants NED yaw (0 = North, clockwise)
+    gym_yaw_target_ned_ = std::remainder(gym_yaw_target_ned_, 2.0 * M_PI); // Wrap to [-PI:PI]
+    gym_cmd_loop_count_ = offboard_loop_count_.load();
 }
 
 void PX4Offboard::kiss_odometry_callback(const nav_msgs::msg::Odometry::SharedPtr msg)
@@ -560,6 +574,39 @@ void PX4Offboard::traj_ref_test(OffboardControlMode& mode)
         RCLCPP_WARN(get_logger(), "Unknown vehicle_type_ %d", vehicle_type_);
         return;
     }
+    publish_ref(trajectory_ref);
+}
+void PX4Offboard::traj_ref_gym_cmd(OffboardControlMode& mode)
+{
+    constexpr double ALT_M = 3.0;                  // m, fixed flight altitude of the 2D problem
+    constexpr double YAW_RATE_RAD_S = 15.0 * M_PI / 180.0; // 15 deg/s, the 2D env's turn rate
+    constexpr double CMD_STALE_S = 3.0;            // s, hover if the gym stops sending commands
+    TrajectorySetpoint trajectory_ref; // https://github.com/PX4/px4_msgs/blob/release/1.17/msg/TrajectorySetpoint.msg
+    trajectory_ref.timestamp = mode.timestamp;
+    if (vehicle_type_ != 1) { // ROTARY_WING only
+        RCLCPP_WARN(get_logger(), "gym-cmd supports multicopters only, vehicle_type_ %d", vehicle_type_);
+        return;
+    }
+    if (std::isnan(heading_) || std::isnan(z_)) { return; } // No local position yet
+    mode.velocity = true;
+    const double dt = 1.0 / std::max(1, offboard_loop_frequency);
+    if (std::isnan(gym_yaw_ref_ned_)) { gym_yaw_ref_ned_ = heading_; } // Start from the current heading
+    if (std::isnan(gym_yaw_target_ned_)) { gym_yaw_target_ned_ = heading_; }
+    const bool fresh = (static_cast<double>(offboard_loop_count_.load() - gym_cmd_loop_count_) * dt) <= CMD_STALE_S;
+    const double speed = fresh ? gym_speed_ms_ : 0.0;
+    const double target = fresh ? gym_yaw_target_ned_ : gym_yaw_ref_ned_;
+    // Slew the heading reference towards the target at 15 deg/s (shortest way round)
+    const double err = std::remainder(target - gym_yaw_ref_ned_, 2.0 * M_PI);
+    const double max_step = YAW_RATE_RAD_S * dt;
+    gym_yaw_ref_ned_ = std::remainder(gym_yaw_ref_ned_ + std::clamp(err, -max_step, max_step), 2.0 * M_PI);
+    // Fly forward along the reference heading, hold the altitude
+    trajectory_ref.position = {NAN, NAN, NAN};
+    trajectory_ref.velocity = {static_cast<float>(speed * std::cos(gym_yaw_ref_ned_)),  // m/s North
+                               static_cast<float>(speed * std::sin(gym_yaw_ref_ned_)),  // m/s East
+                               static_cast<float>(std::clamp(0.8 * (-ALT_M - z_), -1.0, 1.0))}; // m/s Down (z_ is Down, negative when above home)
+    trajectory_ref.acceleration = {NAN, NAN, NAN};
+    trajectory_ref.jerk = {NAN, NAN, NAN};
+    trajectory_ref.yaw = static_cast<float>(gym_yaw_ref_ned_);
     publish_ref(trajectory_ref);
 }
 void PX4Offboard::traj_ref_predictive_rendezvous(OffboardControlMode& mode)

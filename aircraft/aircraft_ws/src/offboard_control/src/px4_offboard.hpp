@@ -26,6 +26,7 @@
 #include <GeographicLib/LocalCartesian.hpp>
 
 #include "geometry_msgs/msg/vector3.hpp"
+#include "std_msgs/msg/float64_multi_array.hpp"
 
 #include <px4_msgs/msg/vehicle_global_position.hpp>
 #include <px4_msgs/msg/vehicle_local_position.hpp>
@@ -110,6 +111,11 @@ private:
     // Perception subscribers
     rclcpp::Subscription<ground_system_msgs::msg::SwarmObs>::SharedPtr ground_tracks_sub_;
     rclcpp::Subscription<vision_msgs::msg::Detection2DArray>::SharedPtr yolo_detections_sub_;
+    rclcpp::Subscription<std_msgs::msg::Float64MultiArray>::SharedPtr gym_cmd_sub_;
+    double gym_speed_ms_ = 0.0;                 // Commanded forward speed [m/s]
+    double gym_yaw_target_ned_ = NAN;           // Commanded heading, NED yaw [rad]
+    double gym_yaw_ref_ned_ = NAN;              // Slew-limited heading reference actually sent to PX4 [rad]
+    int gym_cmd_loop_count_ = -1000000;         // offboard_loop_count_ when the last command arrived (very old until the first one)
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr kiss_odometry_sub_;
 
     // Subscribers variables
@@ -167,6 +173,7 @@ private:
     // Callbacks for perception subscribers
     void ground_tracks_callback(const ground_system_msgs::msg::SwarmObs::SharedPtr msg);
     void yolo_detections_callback(const vision_msgs::msg::Detection2DArray::SharedPtr msg);
+    void gym_cmd_callback(const std_msgs::msg::Float64MultiArray::SharedPtr msg);
     void kiss_odometry_callback(const nav_msgs::msg::Odometry::SharedPtr msg);
 
     // Utility
@@ -180,6 +187,7 @@ private:
     void att_ref_test(OffboardControlMode& mode);
     void ctbr_ref_test(OffboardControlMode& mode);
     void traj_ref_test(OffboardControlMode& mode);
+    void traj_ref_gym_cmd(OffboardControlMode& mode);
     void traj_ref_predictive_rendezvous(OffboardControlMode& mode);
     struct Lawnmower
     {

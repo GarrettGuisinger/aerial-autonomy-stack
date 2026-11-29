@@ -22,31 +22,42 @@ class AASEnv(gym.Env):
             camera: bool=True,
             lidar: bool=True,
             odom: str="none",
+            world: str="impalpable_greyness",
             num_quads: int=1,
             render_mode=None,
             gpu: bool=True
         ):
         super().__init__()
 
+        self.MAX_DET = 8  # Max detections returned per step
         self.GYM_FREQ_HZ = gym_freq_hz
         self.GYM_INIT_DURATION = 80.0  # Seconds to run unpaused during reset (seconds)
         self.MAX_EPISODE_LENGTH_SEC = 300.0  # Max episode length in seconds (excluding init duration)
         
-        # [DUMMY] Action Space: [/action] between -1.0 and 1.0
+        # Action: [forward speed m/s, heading in the Gazebo ENU frame (rad, 0 = East, counter-clockwise)], flown by the "gym-cmd" controller
         self.action_space = gym.spaces.Box(
-            low=-1.0,
-            high=1.0,
-            shape=(1,), dtype=np.float32
+            low=np.array([0.0, -np.pi], dtype=np.float32),
+            high=np.array([2.0, np.pi], dtype=np.float32),
+            dtype=np.float32
         )
-        # [DUMMY] Observation Space is the Gazebo Sim /clock [seconds, nanoseconds]
-        self.observation_space = gym.spaces.Box(
-            low=np.array([0.0, 0.0], dtype=np.float64),
-            high=np.array([np.inf, 1e9], dtype=np.float64),
-            dtype=np.float64
-        )
-        # Initialize storage for the clock
+        # Observation: raw simulator state (Gazebo world frame), to be converted to a 2D belief by a wrapper
+        self.observation_space = gym.spaces.Dict({
+            "pose": gym.spaces.Box(-np.inf, np.inf, (7,), np.float64),  # x, y, z, qx, qy, qz, qw (qw == 0: not received yet)
+            "lidar": gym.spaces.Box(0.0, np.inf, (2,), np.float64),     # left, right arm lidar range [m]; inf = no return, NaN = no scan yet
+            "time": gym.spaces.Box(0.0, np.inf, (1,), np.float64),      # simulation clock [s]
+            # YOLO "person" detections since the last step, strongest first, zero-padded (rows >= n_detections are unused).
+            # Columns: stamp [s], azimuth [deg, + right], elevation [deg, + up], width [deg], score 0..1, then the aircraft pose at capture: x, y, z, qx, qy, qz, qw
+            "detections": gym.spaces.Box(-np.inf, np.inf, (self.MAX_DET, 12), np.float64),
+            "n_detections": gym.spaces.Box(0, self.MAX_DET, (1,), np.int64),
+        })
+        # Initialize storage for the clock and the state returned by the C++ bridge (see StatePayload in zeromq_bridge.cpp)
+        self.STATE_FMT = "<iI9dI" # clock, pose (7), lidars (2), number of detections that follow, see StatePayload
+        self.DET_DOUBLES = 12     # doubles per DetectionRecord
         self.sim_sec = 0.0
         self.sim_nanosec = 0.0
+        self.pose = np.zeros(7, dtype=np.float64)
+        self.lidar = np.full(2, np.nan, dtype=np.float64)
+        self.detections = np.zeros((0, self.DET_DOUBLES), dtype=np.float64)
 
         self.max_steps = int(self.MAX_EPISODE_LENGTH_SEC*self.GYM_FREQ_HZ)  # Max steps per episode
         self.step_count = 0
@@ -69,7 +80,7 @@ class AASEnv(gym.Env):
         self.NUM_QUADS = num_quads
         self.NUM_VTOLS = 0 # TODO add support beyond multicopters
         self.NUM_TAILS = 0 # TODO add support beyond multicopters
-        self.WORLD = "impalpable_greyness"
+        self.WORLD = world
         #
         self.SIM_SUBNET = "10.42"
         self.AIR_SUBNET = "10.22"
@@ -288,8 +299,28 @@ class AASEnv(gym.Env):
             self.ZMQ_PORT = 5555
             self.ZMQ_IP = f"{self.SIM_SUBNET}.90.{self.SIM_ID}"
 
+    def _unpack_reply(self, reply_bytes):
+        head_size = struct.calcsize(self.STATE_FMT)
+        head = struct.unpack(self.STATE_FMT, reply_bytes[:head_size])
+        n_det = head[-1]
+        if len(reply_bytes) != head_size + 8 * self.DET_DOUBLES * n_det:
+            raise struct.error("Reply length does not match the number of detections")
+        body = np.frombuffer(reply_bytes[head_size:], dtype="<f8")
+        self.detections = body.reshape(n_det, self.DET_DOUBLES).copy()
+        return head
+
+    def _store_state(self, unpacked):
+        self.sim_sec, self.sim_nanosec = unpacked[0], unpacked[1]
+        self.pose = np.array(unpacked[2:9], dtype=np.float64)
+        self.lidar = np.array(unpacked[9:11], dtype=np.float64)
+
     def _get_obs(self):
-        return np.array([self.sim_sec, self.sim_nanosec], dtype=np.float64)
+        t = float(self.sim_sec) + float(self.sim_nanosec) * 1e-9
+        dets = np.zeros((self.MAX_DET, self.DET_DOUBLES), dtype=np.float64)
+        n = min(len(self.detections), self.MAX_DET)
+        dets[:n] = self.detections[:n]
+        return {"pose": self.pose.copy(), "lidar": self.lidar.copy(), "time": np.array([t], dtype=np.float64),
+                "detections": dets, "n_detections": np.array([n], dtype=np.int64)}
 
     def _get_info(self):
         return {"sim_time_sec": self.sim_sec, "sim_time_nanosec": self.sim_nanosec}
@@ -332,13 +363,13 @@ class AASEnv(gym.Env):
         try:
             self.socket.setsockopt(zmq.RCVTIMEO, 300 * 1000) # Temporarily increase timeout to 300s to reset the simulation
             reset = 9999.0 # A special action to reset the environment
-            action_payload = struct.pack('d', reset) # Serialize the action 
+            action_payload = struct.pack('<3d', reset, 0.0, 0.0) # Serialize the action 
             for attempt in range(3):
                 try:
                     self.socket.send(action_payload) # Send the REQ
                     reply_bytes = self.socket.recv() # Wait for the REP (synchronous block) this call will block until a reply is received or it times out
-                    unpacked = struct.unpack('iI', reply_bytes) # Deserialize: i = int32 (sec), I = uint32 (nanosec)
-                    self.sim_sec, self.sim_nanosec = unpacked
+                    unpacked = self._unpack_reply(reply_bytes) # Deserialize: clock, pose (7), lidars (2), see StatePayload
+                    self._store_state(unpacked)
                     if self.sim_sec == 0 and self.sim_nanosec == 0:
                         raise ValueError("Received zero-time payload (C++ bridge timeout).")
                     self.start_sim_sec = float(self.sim_sec) + (float(self.sim_nanosec) * 1e-9)
@@ -364,17 +395,17 @@ class AASEnv(gym.Env):
         return self._get_obs(), self._get_info()
 
     def step(self, action):
-        force = action[0]
+        speed, yaw = float(action[0]), float(action[1]) # m/s, ENU rad
         ###########################################################################################
         # ZeroMQ REQ/REP to the ROS2 sim ##########################################################
         ###########################################################################################
-        action_payload = struct.pack('d', force) # Serialize the action
+        action_payload = struct.pack('<3d', 0.0, speed, yaw) # Serialize the action
         for attempt in range(3):
             try:
                 self.socket.send(action_payload) # Send the REQ
                 reply_bytes = self.socket.recv() # Wait for the REP (synchronous block) this call will block until a reply is received or it times out
-                unpacked = struct.unpack('iI', reply_bytes) # Deserialize: i = int32 (sec), I = uint32 (nanosec)
-                self.sim_sec, self.sim_nanosec = unpacked
+                unpacked = self._unpack_reply(reply_bytes) # Deserialize: clock, pose (7), lidars (2), see StatePayload
+                self._store_state(unpacked)
                 if self.sim_sec == 0 and self.sim_nanosec == 0:
                     raise ValueError("Received zero-time payload (C++ bridge timeout).")
                 break # Success

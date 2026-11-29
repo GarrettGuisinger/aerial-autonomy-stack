@@ -4,8 +4,8 @@
   plugins: {
     ros2dds: {
       allow: {
-        publishers: ["/state_sharing_drone_<%= drone_id %>"],
-        subscribers: ["/tracks", "/dtc_commands", "/state_sharing_drone_.*"]
+        publishers: ["/state_sharing_drone_<%= drone_id %>", "/detections"], // /detections: YOLO boxes to the Gymnasium ZMQ bridge
+        subscribers: ["/tracks", "/dtc_commands", "/state_sharing_drone_.*", "/gym_cmd"] // /gym_cmd: commands from the Gymnasium ZMQ bridge
       }
     }
   },
