@@ -162,7 +162,7 @@ windows:
         # In Gymnasium runs, drop the data-link-loss failsafe (NAV_DLL_ACT 0): without a ground control station PX4 refuses to arm
         # ("No connection to the ground control station"), which makes the takeoff action fail with "pre_flight_checks_pass_ is false"
         - >
-          for i in $(seq 1 180); do gz service -s /world/<%= world %>/scene/info --reqtype gz.msgs.Empty --reptype gz.msgs.Scene --timeout 1000 --req '' > /dev/null 2>&1 && break; sleep 1; done;
+          for i in $(seq 1 180); do LD_LIBRARY_PATH=/usr/local/nvidia/lib:/usr/local/nvidia/lib64:/usr/local/cuda/lib64 gz service -s /world/<%= world %>/scene/info --reqtype gz.msgs.Empty --reptype gz.msgs.Scene --timeout 1000 --req '' > /dev/null 2>&1 && break; sleep 1; done;
           bash /aas/simulation_resources/scripts/patch_px4_gz_check.sh;
           sleep <%= sitl_instance * 0.5 + 2 %> &&
           until
