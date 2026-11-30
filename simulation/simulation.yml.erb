@@ -158,7 +158,8 @@ windows:
       layout: main-horizontal
       panes:
         - >
-          sleep <%= sitl_instance * 0.5 + 45 %> &&
+          until gz topic -l | grep -q "^/world/<%= world %>/clock$"; do sleep 1; done &&
+          sleep <%= sitl_instance * 0.5 + 5 %> &&
           PX4_GZ_STANDALONE=1 PX4_GZ_WORLD=<%= world %> PX4_GZ_MODEL_NAME=<%= model_name %>
           PX4_SYS_AUTOSTART=<%= autostart %> ROS_DOMAIN_ID=<%= drone_id %> <%= gnd_container ? "AAS_GROUND_IP=#{sim_subnet}.90.#{ground_id}" : "" %>
           PX4_UXRCE_DDS_NS="Drone<%= drone_id %>" PX4_PARAM_UXRCE_DDS_AG_IP=<%= uxrce_dds_ag_ip %> PX4_PARAM_UXRCE_DDS_PTCFG=<%= uxrce_dds_ptcfg %> PX4_UXRCE_DDS_PORT=8888

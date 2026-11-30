@@ -34,6 +34,7 @@ def main():
     p.add_argument("--hz", type=int, default=1, help="env steps per sim second (1 = one step per second, like the 2D env)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--instance", type=int, default=0)
+    p.add_argument("--gui", action="store_true", help="open the Gazebo / QGC / rviz windows (much slower, especially on WSL2)")
     a = p.parse_args()
 
     L = json.load(open(a.layout))
@@ -49,7 +50,7 @@ def main():
         import gymnasium as gym
         from aas_gym.aas_env import AASEnv
         gym.register(id="AASEnv-v0", entry_point=AASEnv)
-        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, render_mode="human")
+        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, render_mode="human" if a.gui else None)
 
     fl = Flight(env, belief, skip=a.skip, shield=not a.no_shield)
     fl.reset(time_limit=a.time)
