@@ -110,5 +110,5 @@
   "............................................................",
   "............................................................"
  ],
- "note": "x = column, y = row; gazebo_x = col + corner_x, gazebo_y = row + corner_y; '#' = building (blocks the drone), fences and roads are open airspace"
+ "note": "x = column, y = row; gazebo_x = col + corner_x, gazebo_y = row + corner_y; '#' = building (blocks the drone), fences and roads are open airspace; the arena edge is only a painted line, the drone can physically leave it"
 }

@@ -1,7 +1,8 @@
 """Random neighbourhood / downtown layouts for a square arena, exported as a Gazebo world (SDF).
 
 Cells are 1 m. Layout coordinates: x = column, y = row (the 2D env convention). Only BUILDINGS block the drone, which flies
-at about 3 m; fences, roads and grass are open airspace. The drone is spawned by AAS at the Gazebo world origin facing +x, so
+at about 3 m; fences, roads and grass are open airspace. The arena edge is a painted line, not a wall: whoever drives the
+drone (the 2D belief / wrapper) has to treat it as the limit of the search area. The drone is spawned by AAS at the Gazebo world origin facing +x, so
 the arena is placed with its west edge 1 m behind the origin:  gazebo_x = x + CORNER_X,  gazebo_y = y + CORNER_Y.
 """
 import json
@@ -215,10 +216,9 @@ def to_sdf(L, base_world_text, world_name="city_arena"):
             px, py = G((a0 + a1) / 2, (b0 + b1) / 2)
             f.append(_box(f"fence{i}_{j}", px, py, 0.75, a1 - a0, b1 - b0, 1.5, (0.55, 0.40, 0.22), collision=True))
     if f: out.append(_model("fences", f))
-    t, hgt = 0.3, 6.0                                             # arena boundary walls, as tall as the buildings
-    wl = [("west", -t / 2, n / 2, t, n + 2 * t), ("east", n + t / 2, n / 2, t, n + 2 * t),
-          ("south", n / 2, -t / 2, n + 2 * t, t), ("north", n / 2, n + t / 2, n + 2 * t, t)]
-    out.append(_model("boundary", [_box(f"wall_{nm}", *G(px, py), hgt / 2, sx_, sy_, hgt, (0.75, 0.75, 0.78), collision=True) for nm, px, py, sx_, sy_ in wl]))
+    t = 0.4                                                       # arena outline: a flat painted line, no wall and no collision
+    wl = [("west", t / 2, n / 2, t, n), ("east", n - t / 2, n / 2, t, n), ("south", n / 2, t / 2, n, t), ("north", n / 2, n - t / 2, n, t)]
+    out.append(_model("boundary", [_box(f"line_{nm}", *G(px, py), 0.03, sx_, sy_, 0.01, (0.95, 0.80, 0.10)) for nm, px, py, sx_, sy_ in wl]))
     rng = np.random.default_rng(L["seed"] + 1000); inc = []
     for i, (row, col) in enumerate(L["people"]):
         gx, gy = G(col + 0.5, row + 0.5)
@@ -236,4 +236,4 @@ def layout_json(L):
         start_cell_row_col=list(L["start"]), start_yaw_enu_rad=0.0,
         people_cells_row_col=[list(map(int, q)) for q in L["people"]],
         grid=["".join("#" if v else "." for v in row) for row in L["grid"]],
-        note="x = column, y = row; gazebo_x = col + corner_x, gazebo_y = row + corner_y; '#' = building (blocks the drone), fences and roads are open airspace"), indent=1)
+        note="x = column, y = row; gazebo_x = col + corner_x, gazebo_y = row + corner_y; '#' = building (blocks the drone), fences and roads are open airspace; the arena edge is only a painted line, the drone can physically leave it"), indent=1)

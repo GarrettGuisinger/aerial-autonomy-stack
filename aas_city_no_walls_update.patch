@@ -1,0 +1,65 @@
+diff --git a/aas-gym/src/aas_gym/city_layout.py b/aas-gym/src/aas_gym/city_layout.py
+index 3dd61bf..623e30e 100644
+--- a/aas-gym/src/aas_gym/city_layout.py
++++ b/aas-gym/src/aas_gym/city_layout.py
+@@ -1,7 +1,8 @@
+ """Random neighbourhood / downtown layouts for a square arena, exported as a Gazebo world (SDF).
+ 
+ Cells are 1 m. Layout coordinates: x = column, y = row (the 2D env convention). Only BUILDINGS block the drone, which flies
+-at about 3 m; fences, roads and grass are open airspace. The drone is spawned by AAS at the Gazebo world origin facing +x, so
++at about 3 m; fences, roads and grass are open airspace. The arena edge is a painted line, not a wall: whoever drives the
++drone (the 2D belief / wrapper) has to treat it as the limit of the search area. The drone is spawned by AAS at the Gazebo world origin facing +x, so
+ the arena is placed with its west edge 1 m behind the origin:  gazebo_x = x + CORNER_X,  gazebo_y = y + CORNER_Y.
+ """
+ import json
+@@ -215,10 +216,9 @@ def to_sdf(L, base_world_text, world_name="city_arena"):
+             px, py = G((a0 + a1) / 2, (b0 + b1) / 2)
+             f.append(_box(f"fence{i}_{j}", px, py, 0.75, a1 - a0, b1 - b0, 1.5, (0.55, 0.40, 0.22), collision=True))
+     if f: out.append(_model("fences", f))
+-    t, hgt = 0.3, 6.0                                             # arena boundary walls, as tall as the buildings
+-    wl = [("west", -t / 2, n / 2, t, n + 2 * t), ("east", n + t / 2, n / 2, t, n + 2 * t),
+-          ("south", n / 2, -t / 2, n + 2 * t, t), ("north", n / 2, n + t / 2, n + 2 * t, t)]
+-    out.append(_model("boundary", [_box(f"wall_{nm}", *G(px, py), hgt / 2, sx_, sy_, hgt, (0.75, 0.75, 0.78), collision=True) for nm, px, py, sx_, sy_ in wl]))
++    t = 0.4                                                       # arena outline: a flat painted line, no wall and no collision
++    wl = [("west", t / 2, n / 2, t, n), ("east", n - t / 2, n / 2, t, n), ("south", n / 2, t / 2, n, t), ("north", n / 2, n - t / 2, n, t)]
++    out.append(_model("boundary", [_box(f"line_{nm}", *G(px, py), 0.03, sx_, sy_, 0.01, (0.95, 0.80, 0.10)) for nm, px, py, sx_, sy_ in wl]))
+     rng = np.random.default_rng(L["seed"] + 1000); inc = []
+     for i, (row, col) in enumerate(L["people"]):
+         gx, gy = G(col + 0.5, row + 0.5)
+@@ -236,4 +236,4 @@ def layout_json(L):
+         start_cell_row_col=list(L["start"]), start_yaw_enu_rad=0.0,
+         people_cells_row_col=[list(map(int, q)) for q in L["people"]],
+         grid=["".join("#" if v else "." for v in row) for row in L["grid"]],
+-        note="x = column, y = row; gazebo_x = col + corner_x, gazebo_y = row + corner_y; '#' = building (blocks the drone), fences and roads are open airspace"), indent=1)
++        note="x = column, y = row; gazebo_x = col + corner_x, gazebo_y = row + corner_y; '#' = building (blocks the drone), fences and roads are open airspace; the arena edge is only a painted line, the drone can physically leave it"), indent=1)
+diff --git a/simulation/simulation_resources/simulation_worlds/city_arena.sdf b/simulation/simulation_resources/simulation_worlds/city_arena.sdf
+index 4048d84..b1e886e 100644
+--- a/simulation/simulation_resources/simulation_worlds/city_arena.sdf
++++ b/simulation/simulation_resources/simulation_worlds/city_arena.sdf
+@@ -330,10 +330,10 @@
+     </model>
+     <model name="boundary">
+       <static>true</static>
+-      <link name="wall_west"><pose>-1.150 0.000 3.000 0 0 0</pose><collision name="c"><geometry><box><size>0.300 60.600 6.000</size></box></geometry></collision><visual name="v"><geometry><box><size>0.300 60.600 6.000</size></box></geometry><material><ambient>0.75 0.75 0.78 1.0</ambient><diffuse>0.75 0.75 0.78 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+-      <link name="wall_east"><pose>59.150 0.000 3.000 0 0 0</pose><collision name="c"><geometry><box><size>0.300 60.600 6.000</size></box></geometry></collision><visual name="v"><geometry><box><size>0.300 60.600 6.000</size></box></geometry><material><ambient>0.75 0.75 0.78 1.0</ambient><diffuse>0.75 0.75 0.78 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+-      <link name="wall_south"><pose>29.000 -30.150 3.000 0 0 0</pose><collision name="c"><geometry><box><size>60.600 0.300 6.000</size></box></geometry></collision><visual name="v"><geometry><box><size>60.600 0.300 6.000</size></box></geometry><material><ambient>0.75 0.75 0.78 1.0</ambient><diffuse>0.75 0.75 0.78 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+-      <link name="wall_north"><pose>29.000 30.150 3.000 0 0 0</pose><collision name="c"><geometry><box><size>60.600 0.300 6.000</size></box></geometry></collision><visual name="v"><geometry><box><size>60.600 0.300 6.000</size></box></geometry><material><ambient>0.75 0.75 0.78 1.0</ambient><diffuse>0.75 0.75 0.78 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
++      <link name="line_west"><pose>-0.800 0.000 0.030 0 0 0</pose><visual name="v"><geometry><box><size>0.400 60.000 0.010</size></box></geometry><material><ambient>0.95 0.80 0.10 1.0</ambient><diffuse>0.95 0.80 0.10 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
++      <link name="line_east"><pose>58.800 0.000 0.030 0 0 0</pose><visual name="v"><geometry><box><size>0.400 60.000 0.010</size></box></geometry><material><ambient>0.95 0.80 0.10 1.0</ambient><diffuse>0.95 0.80 0.10 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
++      <link name="line_south"><pose>29.000 -29.800 0.030 0 0 0</pose><visual name="v"><geometry><box><size>60.000 0.400 0.010</size></box></geometry><material><ambient>0.95 0.80 0.10 1.0</ambient><diffuse>0.95 0.80 0.10 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
++      <link name="line_north"><pose>29.000 29.800 0.030 0 0 0</pose><visual name="v"><geometry><box><size>60.000 0.400 0.010</size></box></geometry><material><ambient>0.95 0.80 0.10 1.0</ambient><diffuse>0.95 0.80 0.10 1.0</diffuse><specular>0.05 0.05 0.05 1</specular></material></visual></link>
+     </model>
+     <include><uri>model://person_standing</uri><name>person_0</name><pose degrees="true">46.500 -16.500 0 0 0 -112</pose><static>true</static></include>
+     <include><uri>model://person_standing</uri><name>person_1</name><pose degrees="true">20.500 -17.500 0 0 0 -88</pose><static>true</static></include>
+diff --git a/simulation/simulation_resources/simulation_worlds/city_arena_layout.json b/simulation/simulation_resources/simulation_worlds/city_arena_layout.json
+index fcad8bf..6f85e31 100644
+--- a/simulation/simulation_resources/simulation_worlds/city_arena_layout.json
++++ b/simulation/simulation_resources/simulation_worlds/city_arena_layout.json
+@@ -110,5 +110,5 @@
+   "............................................................",
+   "............................................................"
+  ],
+- "note": "x = column, y = row; gazebo_x = col + corner_x, gazebo_y = row + corner_y; '#' = building (blocks the drone), fences and roads are open airspace"
++ "note": "x = column, y = row; gazebo_x = col + corner_x, gazebo_y = row + corner_y; '#' = building (blocks the drone), fences and roads are open airspace; the arena edge is only a painted line, the drone can physically leave it"
+ }
+\ No newline at end of file
