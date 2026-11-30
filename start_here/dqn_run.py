@@ -34,6 +34,9 @@ def main():
     p.add_argument("--hz", type=int, default=1, help="env steps per sim second (1 = one step per second, like the 2D env)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--instance", type=int, default=0)
+    p.add_argument("--world", default="city_arena", help="Gazebo world to load; stock worlds (e.g. impalpable_greyness) are only for checking takeoff")
+    p.add_argument("--takeoff-wait", type=float, default=120.0, help="sim seconds to wait for the drone to take off before giving up")
+    p.add_argument("--allow-ground", action="store_true", help="keep going even if the drone never takes off (it will not move)")
     p.add_argument("--gui", action="store_true", help="open the Gazebo / QGC / rviz windows (much slower, especially on WSL2)")
     a = p.parse_args()
 
@@ -50,29 +53,32 @@ def main():
         import gymnasium as gym
         from aas_gym.aas_env import AASEnv
         gym.register(id="AASEnv-v0", entry_point=AASEnv)
-        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, render_mode="human" if a.gui else None)
+        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, world=a.world, render_mode="human" if a.gui else None)
 
-    fl = Flight(env, belief, skip=a.skip, shield=not a.no_shield)
-    fl.reset(time_limit=a.time)
-    print(f"start arena pose ({belief.x:.1f}, {belief.y:.1f}) yaw {np.degrees(belief.yaw):.0f} deg | area {L['n']} m | view {a.view}")
+    fl = Flight(env, belief, skip=a.skip, shield=not a.no_shield, takeoff_wait=a.takeoff_wait)
     t0, k = time.time(), 0
-    try:
+    try:    # always stop the Docker containers on the way out (also after Ctrl+C or an error)
+        fl.reset(time_limit=a.time, require_airborne=not a.allow_ground)
+        print(f"start arena pose ({belief.x:.1f}, {belief.y:.1f}) yaw {np.degrees(belief.yaw):.0f} deg | area {L['n']} m | view {a.view}")
         while belief.time_left > 0:
             ok = belief.triage_available()
             act = masked_greedy(q(belief.observation()), ok)
             fl.act(act)
             s = belief.summary()
             k += 1
-            print(f"[{k:3d}] {NAMES[act]:6s} xy=({belief.x:5.1f},{belief.y:5.1f}) yaw={np.degrees(belief.yaw):6.0f} "
+            print(f"[{k:3d}] {NAMES[act]:6s} xy=({belief.x:5.1f},{belief.y:5.1f}) z={fl.z:4.1f} yaw={np.degrees(belief.yaw):6.0f} "
                   f"lidar=({belief.lidar_l:.1f},{belief.lidar_r:.1f}) id={s['identified']} triaged={s['triaged']} "
                   f"cov={s['coverage']:.2f} left={s['time_left']:.0f}s", flush=True)
         fl.stop()
+        s = belief.summary()
+        print(f"\nDONE in {time.time() - t0:.0f} s wall | identified {s['identified']}/{len(L['people_cells_row_col'])} "
+              f"triaged {s['triaged']} coverage {s['coverage']:.2f}")
     except KeyboardInterrupt:
         print("interrupted")
-    s = belief.summary()
-    print(f"\nDONE in {time.time() - t0:.0f} s wall | identified {s['identified']}/{len(L['people_cells_row_col'])} "
-          f"triaged {s['triaged']} coverage {s['coverage']:.2f}")
-    env.close()
+    except RuntimeError as e:
+        print(f"\nSTOPPED: {e}")
+    finally:
+        env.close()
 
 
 if __name__ == "__main__":

@@ -157,13 +157,19 @@ windows:
   - px4_sitl_<%= drone_id %>:
       layout: main-horizontal
       panes:
+        # PX4 only waits 30 s for the Gazebo world and then exits, but a large world can take longer to load (e.g., on WSL2):
+        # first wait (up to 180 s) until the world answers the same scene/info service PX4 checks, then keep restarting PX4 if it still exits
+        # In Gymnasium runs, drop the data-link-loss failsafe (NAV_DLL_ACT 0): without a ground control station PX4 refuses to arm
+        # ("No connection to the ground control station"), which makes the takeoff action fail with "pre_flight_checks_pass_ is false"
         - >
-          until gz topic -l | grep -q "^/world/<%= world %>/clock$"; do sleep 1; done &&
-          sleep <%= sitl_instance * 0.5 + 5 %> &&
+          for i in $(seq 1 180); do gz service -s /world/<%= world %>/scene/info --reqtype gz.msgs.Empty --reptype gz.msgs.Scene --timeout 1000 --req '' > /dev/null 2>&1 && break; sleep 1; done;
+          sleep <%= sitl_instance * 0.5 + 2 %> &&
+          until
           PX4_GZ_STANDALONE=1 PX4_GZ_WORLD=<%= world %> PX4_GZ_MODEL_NAME=<%= model_name %>
           PX4_SYS_AUTOSTART=<%= autostart %> ROS_DOMAIN_ID=<%= drone_id %> <%= gnd_container ? "AAS_GROUND_IP=#{sim_subnet}.90.#{ground_id}" : "" %>
-          PX4_UXRCE_DDS_NS="Drone<%= drone_id %>" PX4_PARAM_UXRCE_DDS_AG_IP=<%= uxrce_dds_ag_ip %> PX4_PARAM_UXRCE_DDS_PTCFG=<%= uxrce_dds_ptcfg %> PX4_UXRCE_DDS_PORT=8888
-          /aas/github_apps/PX4-Autopilot/build/px4_sitl_default/bin/px4 -i <%= sitl_instance %>
+          PX4_UXRCE_DDS_NS="Drone<%= drone_id %>" PX4_PARAM_UXRCE_DDS_AG_IP=<%= uxrce_dds_ag_ip %> PX4_PARAM_UXRCE_DDS_PTCFG=<%= uxrce_dds_ptcfg %> PX4_UXRCE_DDS_PORT=8888 <%= gymnasium ? "PX4_PARAM_NAV_DLL_ACT=0" : "" %>
+          /aas/github_apps/PX4-Autopilot/build/px4_sitl_default/bin/px4 -i <%= sitl_instance %>;
+          do echo "PX4 exited, restarting in 3 s"; sleep 3; done
   <% elsif autopilot == 'ardupilot' %>
   - ardu_sitl_<%= drone_id %>:
       layout: main-horizontal

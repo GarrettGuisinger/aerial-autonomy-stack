@@ -134,7 +134,9 @@ class Belief(SearchTriageEnv):
 class Flight:
     """Turns the DQN's discrete actions into AASEnv steps ([speed, ENU yaw]) and keeps the belief up to date."""
 
-    def __init__(self, env, belief: Belief, skip=3, shield=True, speed=1.0, dt=1.0, takeoff_wait=40.0):
+    AIRBORNE_Z = 2.0   # m: the drone counts as airborne above this (the takeoff target is 3 m)
+
+    def __init__(self, env, belief: Belief, skip=3, shield=True, speed=1.0, dt=1.0, takeoff_wait=120.0):
         self.env, self.b, self.skip, self.shield, self.speed, self.dt = env, belief, skip, shield, speed, dt
         self.hz = float(getattr(env.unwrapped, "GYM_FREQ_HZ", 1))
         self.sub = max(1, int(round(self.hz * dt)))     # env.step calls per 1 s decision step
@@ -151,16 +153,27 @@ class Flight:
         self.b.sense(self.b.frame.pose_to_2d(obs["pose"]), obs["lidar"], dets, sim_t)
         return sim_t
 
-    def reset(self, time_limit=300.0):
+    def reset(self, time_limit=300.0, require_airborne=True):
         obs, _ = self.env.reset()
-        # wait (hover command) until the drone is airborne, so the first decision sees real altitude
-        waited = 0.0
+        # Wait (zero-speed command) until the drone is airborne, so the first decision sees the real altitude. The takeoff itself
+        # is started by gymnasium_setup.py in the aircraft container and needs PX4 to pass its pre-arm checks first.
+        self.z = float(obs["pose"][2])
         yaw0 = self.b.frame.pose_to_2d(obs["pose"])[2]
-        while self.z < 2.0 and waited < self.takeoff_wait:
+        waited, shown = 0.0, 0.0
+        while self.z < self.AIRBORNE_Z and waited < self.takeoff_wait:
             obs, *_ = self.env.step(np.array([0.0, yaw0], np.float32))
-            self.z = float(obs["pose"][2]); waited += 1.0 / self.hz
-        if self.z < 2.0:
-            print(f"WARNING: drone is not airborne after {waited:.0f} s (z={self.z:.2f} m). Check the aircraft logs.")
+            self.z = float(obs["pose"][2])
+            waited += 1.0 / self.hz
+            if waited - shown >= 10.0:
+                shown = waited
+                print(f"  waiting for takeoff: {waited:.0f}/{self.takeoff_wait:.0f} sim-s, z = {self.z:.2f} m", flush=True)
+        if self.z < self.AIRBORNE_Z:
+            msg = (f"the drone is not airborne after {waited:.0f} sim-seconds (z = {self.z:.2f} m), so it would not move. "
+                   "PX4 probably refused to arm or never started: run start_here/aas_diag.sh and look at the 'commander check' and "
+                   "'gymnasium' sections.")
+            if require_airborne:
+                raise RuntimeError(msg)
+            print("WARNING: " + msg)
         x, y, yaw = self.b.frame.pose_to_2d(obs["pose"])
         self.b.reset_belief(x, y, yaw, time_limit, float(obs["time"][0]))
         self._absorb(obs, [])

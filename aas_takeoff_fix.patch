@@ -1,0 +1,252 @@
+diff --git a/aas-gym/src/aas_gym/dqn_belief.py b/aas-gym/src/aas_gym/dqn_belief.py
+index aa38d2f..ecd0351 100644
+--- a/aas-gym/src/aas_gym/dqn_belief.py
++++ b/aas-gym/src/aas_gym/dqn_belief.py
+@@ -134,7 +134,9 @@ class Belief(SearchTriageEnv):
+ class Flight:
+     """Turns the DQN's discrete actions into AASEnv steps ([speed, ENU yaw]) and keeps the belief up to date."""
+ 
+-    def __init__(self, env, belief: Belief, skip=3, shield=True, speed=1.0, dt=1.0, takeoff_wait=40.0):
++    AIRBORNE_Z = 2.0   # m: the drone counts as airborne above this (the takeoff target is 3 m)
++
++    def __init__(self, env, belief: Belief, skip=3, shield=True, speed=1.0, dt=1.0, takeoff_wait=120.0):
+         self.env, self.b, self.skip, self.shield, self.speed, self.dt = env, belief, skip, shield, speed, dt
+         self.hz = float(getattr(env.unwrapped, "GYM_FREQ_HZ", 1))
+         self.sub = max(1, int(round(self.hz * dt)))     # env.step calls per 1 s decision step
+@@ -151,16 +153,27 @@ class Flight:
+         self.b.sense(self.b.frame.pose_to_2d(obs["pose"]), obs["lidar"], dets, sim_t)
+         return sim_t
+ 
+-    def reset(self, time_limit=300.0):
++    def reset(self, time_limit=300.0, require_airborne=True):
+         obs, _ = self.env.reset()
+-        # wait (hover command) until the drone is airborne, so the first decision sees real altitude
+-        waited = 0.0
++        # Wait (zero-speed command) until the drone is airborne, so the first decision sees the real altitude. The takeoff itself
++        # is started by gymnasium_setup.py in the aircraft container and needs PX4 to pass its pre-arm checks first.
++        self.z = float(obs["pose"][2])
+         yaw0 = self.b.frame.pose_to_2d(obs["pose"])[2]
+-        while self.z < 2.0 and waited < self.takeoff_wait:
++        waited, shown = 0.0, 0.0
++        while self.z < self.AIRBORNE_Z and waited < self.takeoff_wait:
+             obs, *_ = self.env.step(np.array([0.0, yaw0], np.float32))
+-            self.z = float(obs["pose"][2]); waited += 1.0 / self.hz
+-        if self.z < 2.0:
+-            print(f"WARNING: drone is not airborne after {waited:.0f} s (z={self.z:.2f} m). Check the aircraft logs.")
++            self.z = float(obs["pose"][2])
++            waited += 1.0 / self.hz
++            if waited - shown >= 10.0:
++                shown = waited
++                print(f"  waiting for takeoff: {waited:.0f}/{self.takeoff_wait:.0f} sim-s, z = {self.z:.2f} m", flush=True)
++        if self.z < self.AIRBORNE_Z:
++            msg = (f"the drone is not airborne after {waited:.0f} sim-seconds (z = {self.z:.2f} m), so it would not move. "
++                   "PX4 probably refused to arm or never started: run start_here/aas_diag.sh and look at the 'commander check' and "
++                   "'gymnasium' sections.")
++            if require_airborne:
++                raise RuntimeError(msg)
++            print("WARNING: " + msg)
+         x, y, yaw = self.b.frame.pose_to_2d(obs["pose"])
+         self.b.reset_belief(x, y, yaw, time_limit, float(obs["time"][0]))
+         self._absorb(obs, [])
+diff --git a/simulation/simulation.yml.erb b/simulation/simulation.yml.erb
+index 594f78d..2ae3558 100644
+--- a/simulation/simulation.yml.erb
++++ b/simulation/simulation.yml.erb
+@@ -156,13 +156,19 @@ windows:
+   - px4_sitl_<%= drone_id %>:
+       layout: main-horizontal
+       panes:
++        # PX4 only waits 30 s for the Gazebo world and then exits, but a large world can take longer to load (e.g., on WSL2):
++        # first wait (up to 180 s) until the world answers the same scene/info service PX4 checks, then keep restarting PX4 if it still exits
++        # In Gymnasium runs, drop the data-link-loss failsafe (NAV_DLL_ACT 0): without a ground control station PX4 refuses to arm
++        # ("No connection to the ground control station"), which makes the takeoff action fail with "pre_flight_checks_pass_ is false"
+         - >
+-          until gz topic -l | grep -q "^/world/<%= world %>/clock$"; do sleep 1; done &&
+-          sleep <%= sitl_instance * 0.5 + 5 %> &&
++          for i in $(seq 1 180); do gz service -s /world/<%= world %>/scene/info --reqtype gz.msgs.Empty --reptype gz.msgs.Scene --timeout 1000 --req '' > /dev/null 2>&1 && break; sleep 1; done;
++          sleep <%= sitl_instance * 0.5 + 2 %> &&
++          until
+           PX4_GZ_STANDALONE=1 PX4_GZ_WORLD=<%= world %> PX4_GZ_MODEL_NAME=<%= model_name %>
+           PX4_SYS_AUTOSTART=<%= autostart %> ROS_DOMAIN_ID=<%= drone_id %> <%= gnd_container ? "AAS_GROUND_IP=#{sim_subnet}.90.#{ground_id}" : "" %>
+-          PX4_UXRCE_DDS_NS="Drone<%= drone_id %>" PX4_PARAM_UXRCE_DDS_AG_IP=<%= uxrce_dds_ag_ip %> PX4_PARAM_UXRCE_DDS_PTCFG=<%= uxrce_dds_ptcfg %> PX4_UXRCE_DDS_PORT=8888
+-          /aas/github_apps/PX4-Autopilot/build/px4_sitl_default/bin/px4 -i <%= sitl_instance %>
++          PX4_UXRCE_DDS_NS="Drone<%= drone_id %>" PX4_PARAM_UXRCE_DDS_AG_IP=<%= uxrce_dds_ag_ip %> PX4_PARAM_UXRCE_DDS_PTCFG=<%= uxrce_dds_ptcfg %> PX4_UXRCE_DDS_PORT=8888 <%= gymnasium ? "PX4_PARAM_NAV_DLL_ACT=0" : "" %>
++          /aas/github_apps/PX4-Autopilot/build/px4_sitl_default/bin/px4 -i <%= sitl_instance %>;
++          do echo "PX4 exited, restarting in 3 s"; sleep 3; done
+   <% elsif autopilot == 'ardupilot' %>
+   - ardu_sitl_<%= drone_id %>:
+       layout: main-horizontal
+diff --git a/simulation/simulation_resources/aircraft_models/x500/5140_gz_aas_x500 b/simulation/simulation_resources/aircraft_models/x500/5140_gz_aas_x500
+index f0fdfb2..08e4afc 100644
+--- a/simulation/simulation_resources/aircraft_models/x500/5140_gz_aas_x500
++++ b/simulation/simulation_resources/aircraft_models/x500/5140_gz_aas_x500
+@@ -90,6 +90,13 @@ param set-default SENS_EN_BAROSIM 0 # Barometer from the gz-sim
+ param set-default SENS_EN_MAGSIM 1
+ 
+ param set-default COM_RCL_EXCEPT 7 # Disable RC loss action
++
++# Gymnasium runs have no ground control station: with the data-link-loss failsafe on (NAV_DLL_ACT 2, above) PX4 refuses to arm
++# ("Preflight Fail: No connection to the ground control station") and the takeoff action is rejected
++if [ "$GYMNASIUM" = "true" ]; then
++	param set-default NAV_DLL_ACT 0
++fi
++
+ param set-default UXRCE_DDS_SYNCT 0 # This lets PX4 SITL keep using Gazebo simulation time
+ 
+ # Configure "Offboard" failsafe behaviour
+diff --git a/start_here/aas_diag.sh b/start_here/aas_diag.sh
+new file mode 100755
+index 0000000..3fa0ca5
+--- /dev/null
++++ b/start_here/aas_diag.sh
+@@ -0,0 +1,93 @@
++#!/bin/bash
++# Collects what is needed to find out why the simulated drone does not take off.
++# Run it in a second terminal WHILE the sim is up (e.g., while dqn_run.py / gym_run.py is waiting), then send the printed text.
++# It only reads; the one thing it types is "commander check" into the PX4 shell (read-only report).
++#
++#   bash start_here/aas_diag.sh            # writes ~/aas_diag.txt as well
++#   SIM=simulation-container-inst0 AIR=aircraft-container-inst0_1 bash start_here/aas_diag.sh
++
++SIM=${SIM:-simulation-container-inst0}
++AIR=${AIR:-aircraft-container-inst0_1}
++OUT=${OUT:-$HOME/aas_diag.txt}
++
++section() { echo; echo "################ $*"; }
++
++# Last N lines of the first tmux pane of window $2 in container $1 (blank lines dropped; optional grep -E filter $4, $5 = invert)
++pane() {
++  docker exec -i "$1" bash -s -- "$2" "$3" "$4" "$5" <<'EOF'
++win=$1; n=$2; pat=$3; inv=$4
++p=$(tmux list-panes -a -F '#{pane_id} #{window_name}' 2>/dev/null | awk -v w="$win" '$2==w {print $1; exit}')
++if [ -z "$p" ]; then echo "(no tmux pane for window $win)"; exit 0; fi
++txt=$(tmux capture-pane -p -S -800 -t "$p" | grep -v '^$')
++if [ -n "$pat" ] && [ "$inv" = "v" ]; then txt=$(printf '%s\n' "$txt" | grep -v -E "$pat");
++elif [ -n "$pat" ]; then txt=$(printf '%s\n' "$txt" | grep -i -E "$pat"); fi
++printf '%s\n' "$txt" | tail -n "$n"
++EOF
++}
++
++{
++echo "AAS diagnostics $(date)"
++
++section "HOST: GPU, Docker, memory"
++nvidia-smi --query-gpu=name,driver_version,memory.used,memory.total --format=csv 2>&1 | head -5
++docker info 2>/dev/null | grep -i -E "runtimes|default runtime"
++if command -v glxinfo >/dev/null 2>&1; then glxinfo -B 2>/dev/null | grep -i -E "renderer|OpenGL version"; else echo "(glxinfo not installed: sudo apt install -y mesa-utils)"; fi
++echo "cpus: $(nproc)"; free -m | head -2
++
++section "CONTAINERS"
++docker ps --format '{{.Names}}  {{.Status}}'
++if ! docker ps --format '{{.Names}}' | grep -q "^${SIM}$"; then echo "!! $SIM is not running: start the sim first, then run this again"; fi
++
++section "GAZEBO: processes and speed"
++docker exec "$SIM" bash -c 'ps aux | grep -E "gz sim" | grep -v grep | cut -c1-150'
++WORLD=$(docker exec "$SIM" bash -c "gz topic -l 2>/dev/null | grep -o '^/world/[^/]*' | head -1 | cut -d/ -f3")
++echo "world seen by gz topic: '${WORLD}'  (empty = Gazebo is not publishing the world)"
++if [ -n "$WORLD" ]; then
++  docker exec "$SIM" bash -c "timeout 10 gz topic -e -t /world/$WORLD/stats -n 1 2>/dev/null | grep -E 'paused|sec|real_time_factor'"
++  echo "-- the service PX4 waits for (scene/info), timed:"
++  docker exec -i "$SIM" bash -s -- "$WORLD" <<'EOF'
++w=$1
++s=$(date +%s%N)
++gz service -s /world/$w/scene/info --reqtype gz.msgs.Empty --reptype gz.msgs.Scene --timeout 5000 --req "" > /tmp/scene_info.txt 2>&1
++rc=$?
++e=$(date +%s%N)
++echo "scene/info: exit code $rc, took $(( (e - s) / 1000000 )) ms, reply $(wc -c < /tmp/scene_info.txt) bytes"
++[ "$rc" != "0" ] && head -c 400 /tmp/scene_info.txt
++EOF
++fi
++
++section "PX4 (simulation container): is it running, what did it print"
++if docker exec "$SIM" pgrep -x px4 >/dev/null 2>&1; then
++  echo "px4 process: RUNNING"
++else
++  echo "px4 process: NOT RUNNING (it exited: see the last lines below; the pane restarts it every 3 s)"
++fi
++pane "$SIM" px4_sitl_1 40 "Waiting for Gazebo world" v
++
++section "PX4 arming report (commander check / status)"
++if docker exec "$SIM" pgrep -x px4 >/dev/null 2>&1; then
++  docker exec -i "$SIM" bash -s <<'EOF'
++p=$(tmux list-panes -a -F '#{pane_id} #{window_name}' | awk '$2=="px4_sitl_1" {print $1; exit}')
++tmux send-keys -t "$p" "commander check" Enter
++sleep 3
++tmux send-keys -t "$p" "commander status" Enter
++sleep 3
++tmux capture-pane -p -S -80 -t "$p" | grep -v '^$' | tail -50
++EOF
++else
++  echo "(skipped: PX4 is not running)"
++fi
++
++section "AIRCRAFT: takeoff script (gymnasium_setup.py)"
++pane "$AIR" gymnasium 10
++
++section "AIRCRAFT: autopilot interface (pre-flight flag, state)"
++pane "$AIR" ap_interface 12 "pre.?flight|reject|FSM State|Offboard|takeoff"
++
++section "SIM: zmq bridge"
++pane "$SIM" zmq_bridge 8
++
++echo
++echo "End of diagnostics."
++} 2>&1 | tee "$OUT"
++echo "(also saved to $OUT)"
+diff --git a/start_here/dqn_run.py b/start_here/dqn_run.py
+index 2a27bb7..779e60e 100644
+--- a/start_here/dqn_run.py
++++ b/start_here/dqn_run.py
+@@ -34,6 +34,9 @@ def main():
+     p.add_argument("--hz", type=int, default=1, help="env steps per sim second (1 = one step per second, like the 2D env)")
+     p.add_argument("--seed", type=int, default=0)
+     p.add_argument("--instance", type=int, default=0)
++    p.add_argument("--world", default="city_arena", help="Gazebo world to load; stock worlds (e.g. impalpable_greyness) are only for checking takeoff")
++    p.add_argument("--takeoff-wait", type=float, default=120.0, help="sim seconds to wait for the drone to take off before giving up")
++    p.add_argument("--allow-ground", action="store_true", help="keep going even if the drone never takes off (it will not move)")
+     p.add_argument("--gui", action="store_true", help="open the Gazebo / QGC / rviz windows (much slower, especially on WSL2)")
+     a = p.parse_args()
+ 
+@@ -50,29 +53,32 @@ def main():
+         import gymnasium as gym
+         from aas_gym.aas_env import AASEnv
+         gym.register(id="AASEnv-v0", entry_point=AASEnv)
+-        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, render_mode="human" if a.gui else None)
++        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, world=a.world, render_mode="human" if a.gui else None)
+ 
+-    fl = Flight(env, belief, skip=a.skip, shield=not a.no_shield)
+-    fl.reset(time_limit=a.time)
+-    print(f"start arena pose ({belief.x:.1f}, {belief.y:.1f}) yaw {np.degrees(belief.yaw):.0f} deg | area {L['n']} m | view {a.view}")
++    fl = Flight(env, belief, skip=a.skip, shield=not a.no_shield, takeoff_wait=a.takeoff_wait)
+     t0, k = time.time(), 0
+-    try:
++    try:    # always stop the Docker containers on the way out (also after Ctrl+C or an error)
++        fl.reset(time_limit=a.time, require_airborne=not a.allow_ground)
++        print(f"start arena pose ({belief.x:.1f}, {belief.y:.1f}) yaw {np.degrees(belief.yaw):.0f} deg | area {L['n']} m | view {a.view}")
+         while belief.time_left > 0:
+             ok = belief.triage_available()
+             act = masked_greedy(q(belief.observation()), ok)
+             fl.act(act)
+             s = belief.summary()
+             k += 1
+-            print(f"[{k:3d}] {NAMES[act]:6s} xy=({belief.x:5.1f},{belief.y:5.1f}) yaw={np.degrees(belief.yaw):6.0f} "
++            print(f"[{k:3d}] {NAMES[act]:6s} xy=({belief.x:5.1f},{belief.y:5.1f}) z={fl.z:4.1f} yaw={np.degrees(belief.yaw):6.0f} "
+                   f"lidar=({belief.lidar_l:.1f},{belief.lidar_r:.1f}) id={s['identified']} triaged={s['triaged']} "
+                   f"cov={s['coverage']:.2f} left={s['time_left']:.0f}s", flush=True)
+         fl.stop()
++        s = belief.summary()
++        print(f"\nDONE in {time.time() - t0:.0f} s wall | identified {s['identified']}/{len(L['people_cells_row_col'])} "
++              f"triaged {s['triaged']} coverage {s['coverage']:.2f}")
+     except KeyboardInterrupt:
+         print("interrupted")
+-    s = belief.summary()
+-    print(f"\nDONE in {time.time() - t0:.0f} s wall | identified {s['identified']}/{len(L['people_cells_row_col'])} "
+-          f"triaged {s['triaged']} coverage {s['coverage']:.2f}")
+-    env.close()
++    except RuntimeError as e:
++        print(f"\nSTOPPED: {e}")
++    finally:
++        env.close()
+ 
+ 
+ if __name__ == "__main__":
