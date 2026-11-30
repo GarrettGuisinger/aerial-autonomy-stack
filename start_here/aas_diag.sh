@@ -53,6 +53,11 @@ rc=$?
 e=$(date +%s%N)
 echo "scene/info: exit code $rc, took $(( (e - s) / 1000000 )) ms, reply $(wc -c < /tmp/scene_info.txt) bytes"
 [ "$rc" != "0" ] && head -c 400 /tmp/scene_info.txt
+s=$(date +%s%N)
+gz service -i --service /world/$w/scene/info > /tmp/svc_i.txt 2>&1
+e=$(date +%s%N)
+echo "-- PX4's own check (gz service -i), $(( (e - s) / 1000000 )) ms, contains 'Service providers': $(grep -c 'Service providers' /tmp/svc_i.txt)"
+head -c 300 /tmp/svc_i.txt
 EOF
 fi
 
