@@ -53,7 +53,7 @@ def main():
         import gymnasium as gym
         from aas_gym.aas_env import AASEnv
         gym.register(id="AASEnv-v0", entry_point=AASEnv)
-        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, world=a.world, render_mode="human" if a.gui else None)
+        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, world=a.world, lidar=False, render_mode="human" if a.gui else None)
 
     fl = Flight(env, belief, skip=a.skip, shield=not a.no_shield, takeoff_wait=a.takeoff_wait)
     t0, k = time.time(), 0
