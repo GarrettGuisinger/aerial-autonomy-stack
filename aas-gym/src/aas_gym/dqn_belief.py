@@ -136,13 +136,16 @@ class Flight:
 
     AIRBORNE_Z = 2.0   # m: the drone counts as airborne above this (the takeoff target is 3 m)
 
-    def __init__(self, env, belief: Belief, skip=3, shield=True, speed=1.0, dt=1.0, takeoff_wait=120.0):
-        self.env, self.b, self.skip, self.shield, self.speed, self.dt = env, belief, skip, shield, speed, dt
+    def __init__(self, env, belief: Belief, skip=3, shield=True, turn_limits=True, speed=1.0, dt=1.0, takeoff_wait=120.0):
+        self.env, self.b, self.skip, self.shield, self.turn_limits, self.speed, self.dt = \
+            env, belief, skip, shield, turn_limits, speed, dt
         self.hz = float(getattr(env.unwrapped, "GYM_FREQ_HZ", 1))
         self.sub = max(1, int(round(self.hz * dt)))     # env.step calls per 1 s decision step
         self.takeoff_wait = takeoff_wait
         self.cmd_yaw = 0.0
         self.z = 0.0
+        self._consecutive_turns = 0
+        self._last_turn = None
 
     # ------------------------------------------------------------ io
     def _absorb(self, obs, dets):
@@ -178,6 +181,8 @@ class Flight:
         self.b.reset_belief(x, y, yaw, time_limit, float(obs["time"][0]))
         self._absorb(obs, [])
         self.cmd_yaw = yaw
+        self._consecutive_turns = 0
+        self._last_turn = None
         return obs
 
     # ------------------------------------------------------------ primitives (1 s each, like the 2D env)
@@ -222,8 +227,24 @@ class Flight:
         x, y = b.x + math.cos(b.yaw) * dist, b.y + math.sin(b.yaw) * dist
         return not (0.0 <= x <= b.cfg.width_m and 0.0 <= y <= b.cfg.height_m)
 
+    # ------------------------------------------------------------ turn limits: max 3 turns in a row, no immediate reversal
+    def _limited(self, a: int) -> int:
+        if self.turn_limits and a in (TURN_CW, TURN_CCW):
+            if self._consecutive_turns >= 3:
+                a = FORWARD
+            elif self._last_turn is not None and a != self._last_turn:
+                a = FORWARD
+        if a in (TURN_CW, TURN_CCW):
+            self._consecutive_turns += 1
+            self._last_turn = a
+        else:
+            self._consecutive_turns = 0
+            self._last_turn = None
+        return a
+
     # ------------------------------------------------------------ one DQN decision
     def act(self, a: int):
+        a = self._limited(a)
         if a == TRIAGE:
             self.triage_routine()
             return
