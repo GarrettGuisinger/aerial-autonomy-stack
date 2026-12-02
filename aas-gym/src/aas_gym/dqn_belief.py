@@ -24,7 +24,11 @@ from aas_gym.search_triage_env import (EnvConfig, SearchTriageEnv, FORWARD, TURN
                                        TRIAGE_APPROACH, TRIAGE_MAX_DWELL, TRIAGE_MAX_STEPS, TRIAGE_MAX_TRIES,
                                        TRIAGE_LIDAR_MARGIN, LIDAR_OFFSET, LIDAR_LOOK)
 
-ASSOC_DIST = 2.0      # m: a detection closer than this to an existing track updates it, otherwise it is a new person
+ASSOC_K = 3.0          # association gate: k * combined (track + detection) std, ~99.7% CI under Gaussian noise
+ASSOC_MIN = 0.75       # m: gate floor, so two very confident tracks still need to be genuinely close to associate
+ASSOC_MAX = 4.0        # m: gate ceiling, so a detection is never associated across two clearly separate people
+DONE_GATE_MULT = 2.5   # an already-triaged track gets this much more net: folding an ambiguous detection back into
+                       # a done person is low-risk, while failing to do so spawns a "new" target that gets re-triaged
 MIN_SCORE = 0.30      # YOLO confidence below this is ignored
 
 
@@ -71,6 +75,7 @@ class Belief(SearchTriageEnv):
         self._update_map()
         for d in dets:
             self._ingest(d)
+        self._merge_duplicate_tracks()
         self._dwell(dt)
 
     def _mark_lidar_walls(self):
@@ -91,10 +96,15 @@ class Belief(SearchTriageEnv):
         if score < MIN_SCORE or not (-1.0 <= x <= c.width_m + 1.0 and -1.0 <= y <= c.height_m + 1.0):
             return
         sigma = c.sigma_down if rng <= c.down_radius else c.sigma_fwd[0] + c.sigma_fwd[1] * rng
-        pid, best = None, ASSOC_DIST
+        pid, best = None, None
         for p, tr in self.tracks.items():
             d = math.hypot(tr["swx"] / tr["sw"] - x, tr["swy"] / tr["sw"] - y)
-            if d < best:
+            # gate scales with how uncertain the track's own mean still is, not a flat distance: a
+            # fresh/far track (large 1/sqrt(sw)) tolerates a farther detection before giving up on it.
+            mult = DONE_GATE_MULT if tr["done"] else 1.0
+            gate = float(np.clip(ASSOC_K * math.hypot(1.0 / math.sqrt(tr["sw"]), sigma) * mult,
+                                 ASSOC_MIN, ASSOC_MAX * mult))
+            if d < gate and (best is None or d < best):
                 pid, best = p, d
         if pid is None:
             pid = len(self.tracks)
@@ -117,6 +127,39 @@ class Belief(SearchTriageEnv):
                 tr["progress"] += dt
                 if tr["progress"] >= c.triage_time - 1e-9:
                     tr["done"] = True
+
+    def _merge_duplicate_tracks(self):
+        """Safety net on top of the association gate: two tracks whose estimated positions end up within one
+        triage_radius of each other (DONE_GATE_MULT times that if either is already triaged, same asymmetry as
+        the ingest-time gate) are almost certainly the same physical person, so fold the later one into the
+        earlier one. Merging sums the weighted position sums directly, which is exactly the fused estimate both
+        tracks' detections would have produced had they always been assigned to one track."""
+        ids, dead = self.track_order, set()
+        for i, pi in enumerate(ids):
+            if pi in dead:
+                continue
+            ti = self.tracks[pi]
+            tix, tiy = ti["swx"] / ti["sw"], ti["swy"] / ti["sw"]
+            for pj in ids[i + 1:]:
+                if pj in dead:
+                    continue
+                tj = self.tracks[pj]
+                tjx, tjy = tj["swx"] / tj["sw"], tj["swy"] / tj["sw"]
+                radius = self.cfg.triage_radius * (DONE_GATE_MULT if (ti["done"] or tj["done"]) else 1.0)
+                if math.hypot(tix - tjx, tiy - tjy) <= radius:
+                    ti["sw"] += tj["sw"]
+                    ti["swx"] += tj["swx"]
+                    ti["swy"] += tj["swy"]
+                    ti["conf"] = max(ti["conf"], tj["conf"])
+                    ti["progress"] = max(ti["progress"], tj["progress"])
+                    ti["done"] = ti["done"] or tj["done"]
+                    ti["tries"] += tj["tries"]
+                    dead.add(pj)
+                    tix, tiy = ti["swx"] / ti["sw"], ti["swy"] / ti["sw"]
+        if dead:
+            for pid in dead:
+                del self.tracks[pid]
+            self.track_order = [p for p in self.track_order if p not in dead]
 
     # ------------------------------------------------------------------ queries
     def observation(self) -> np.ndarray:
