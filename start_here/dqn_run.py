@@ -30,6 +30,7 @@ def main():
     p.add_argument("--time", type=float, default=300.0, help="episode length in sim seconds (the model saw 200-400)")
     p.add_argument("--skip", type=int, default=3, help="primitive steps per DQN decision (SKIP)")
     p.add_argument("--no-shield", action="store_true", help="disable the lidar / arena-edge shield")
+    p.add_argument("--no-turn-limits", action="store_true", help="disable the max-3-turns / no-immediate-reversal rule")
     p.add_argument("--fake", action="store_true", help="use the kinematic stand-in instead of Gazebo")
     p.add_argument("--hz", type=int, default=1, help="env steps per sim second (1 = one step per second, like the 2D env)")
     p.add_argument("--seed", type=int, default=0)
@@ -53,9 +54,9 @@ def main():
         import gymnasium as gym
         from aas_gym.aas_env import AASEnv
         gym.register(id="AASEnv-v0", entry_point=AASEnv)
-        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, world=a.world, lidar=False, render_mode="human" if a.gui else None)
+        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, world=a.world, lidar=True, render_mode="human" if a.gui else None)
 
-    fl = Flight(env, belief, skip=a.skip, shield=not a.no_shield, takeoff_wait=a.takeoff_wait)
+    fl = Flight(env, belief, skip=a.skip, shield=not a.no_shield, turn_limits=not a.no_turn_limits, takeoff_wait=a.takeoff_wait)
     t0, k = time.time(), 0
     try:    # always stop the Docker containers on the way out (also after Ctrl+C or an error)
         fl.reset(time_limit=a.time, require_airborne=not a.allow_ground)
