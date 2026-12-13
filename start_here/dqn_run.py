@@ -39,6 +39,9 @@ def main():
     p.add_argument("--takeoff-wait", type=float, default=120.0, help="sim seconds to wait for the drone to take off before giving up")
     p.add_argument("--allow-ground", action="store_true", help="keep going even if the drone never takes off (it will not move)")
     p.add_argument("--gui", action="store_true", help="open the Gazebo / QGC / rviz windows (much slower, especially on WSL2)")
+    p.add_argument("--no-lidar", action="store_true",
+                   help="skip the heavy 3D Livox-style sensor + livox_sim node (unused by this controller: the shield's "
+                        "two arm lidars are a separate, always-on sensor); real wall-clock speedup on Gazebo runs")
     a = p.parse_args()
 
     L = json.load(open(a.layout))
@@ -54,7 +57,8 @@ def main():
         import gymnasium as gym
         from aas_gym.aas_env import AASEnv
         gym.register(id="AASEnv-v0", entry_point=AASEnv)
-        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, world=a.world, lidar=True, render_mode="human" if a.gui else None)
+        env = gym.make("AASEnv-v0", instance=a.instance, gym_freq_hz=a.hz, world=a.world, lidar=not a.no_lidar,
+                        render_mode="human" if a.gui else None)
 
     fl = Flight(env, belief, skip=a.skip, shield=not a.no_shield, turn_limits=not a.no_turn_limits, takeoff_wait=a.takeoff_wait)
     t0, k = time.time(), 0
